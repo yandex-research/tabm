@@ -88,10 +88,11 @@ paper/exp/reproduce/           # 运行配置与输出（被 .gitignore 排除�
 提交号同时写入 `paper/results/*/runs.csv` 的 `commit` 列。
 
 ```powershell
-cd "F:\study\大三上\数据分析课设\Tabm\paper"
+conda activate tabm
+cd paper                         # 从仓库根目录进入
 $env:OMP_NUM_THREADS="14"; $env:MKL_NUM_THREADS="14"
 # 把 configs 下的模板复制到 exp/reproduce 的对应目录后运行
-& "D:\Anaconda\envs\tabm\python.exe" bin\model.py exp\reproduce\E0-tabm-k8\0.toml --force
+python bin\model.py exp\reproduce\E0-tabm-k8\0.toml --force
 ```
 
 ## 4. 实验矩阵与执行状态（全部已执行完毕）

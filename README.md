@@ -792,9 +792,10 @@ for x in sorted(
 ## 复跑命令
 
 ```powershell
-cd "F:\study\大三上\数据分析课设\Tabm\paper"
+conda activate tabm
+cd paper                         # 从仓库根目录进入
 $env:OMP_NUM_THREADS="14"; $env:MKL_NUM_THREADS="14"
-$py = "D:\Anaconda\envs\tabm\python.exe"
+$py = "python"
 
 # E2 基线（MLP、MLP†，3 数据集 × 3 种子）
 .\scripts\run_e2_baselines.ps1

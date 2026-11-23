@@ -29,7 +29,8 @@ conda 环境名 `tabm`，Python 3.10.22：
 
 ```powershell
 conda create -n tabm python=3.10 -y
-$py = "D:\Anaconda\envs\tabm\python.exe"
+conda activate tabm
+$py = "python"
 & $py -m pip install torch==2.0.1 --index-url https://download.pytorch.org/whl/cpu
 & $py -m pip install numpy==1.26.3 scipy==1.11.3 scikit-learn==1.3.1 pandas==2.1.1 `
   loguru==0.7.2 tqdm==4.66.1 tensorboard==2.15.2 tomli==2.0.1 tomli-w==1.0.0 `
@@ -66,9 +67,10 @@ tar -xf data\data.tar -C data
 （存在 `DONE`）会被跳过。
 
 ```powershell
-cd "F:\study\大三上\数据分析课设\Tabm\paper"
+conda activate tabm
+cd paper                         # 从仓库根目录进入
 $env:OMP_NUM_THREADS="14"; $env:MKL_NUM_THREADS="14"
-$py = "D:\Anaconda\envs\tabm\python.exe"
+$py = "python"
 
 # 0) 冒烟（可选，约 25 秒）
 & $py bin\model.py exp\debug\0.toml --force
@@ -168,10 +170,11 @@ paper/
 ## 5. 质量检查
 
 ```powershell
-cd "F:\study\大三上\数据分析课设\Tabm"
-& $py -m ruff check paper\scripts tests
-& $py -m ruff format --check paper\scripts tests
-& $py -m pytest -q          # 96 passed
+conda activate tabm
+cd ..                            # 从 paper/ 回到仓库根目录；已在根目录时跳过
+python -m ruff check paper\scripts tests
+python -m ruff format --check paper\scripts tests
+python -m pytest -q
 ```
 
 CI 定义在 `.github/workflows/ci.yml`（ruff + pytest，Python 3.10）。

@@ -1,7 +1,7 @@
 # TabM 复现环境与冒烟记录
 
 记录时间：2026-11-09
-执行目录：`F:\study\大三上\数据分析课设\Tabm\paper`
+执行目录：`paper/`（相对仓库根目录）
 代码版本：`b53fd7cf2d9be2d66b918ca6cf66e0365e4ce11c`（官方仓库 `main`）
 
 ## 1. 硬件与系统
@@ -16,7 +16,7 @@
 
 ## 2. 软件环境
 
-conda 环境：`D:\Anaconda\envs\tabm`（Python 3.10.22）
+conda 环境：`tabm`（Python 3.10.22）
 
 | 包 | 版本 |
 | --- | --- |
@@ -41,8 +41,9 @@ conda 环境：`D:\Anaconda\envs\tabm`（Python 3.10.22）
 
 ```powershell
 conda create -n tabm python=3.10 -y
-& "D:\Anaconda\envs\tabm\python.exe" -m pip install torch==2.0.1 --index-url https://download.pytorch.org/whl/cpu
-& "D:\Anaconda\envs\tabm\python.exe" -m pip install numpy==1.26.3 scipy==1.11.3 scikit-learn==1.3.1 pandas==2.1.1 `
+conda activate tabm
+python -m pip install torch==2.0.1 --index-url https://download.pytorch.org/whl/cpu
+python -m pip install numpy==1.26.3 scipy==1.11.3 scikit-learn==1.3.1 pandas==2.1.1 `
   loguru==0.7.2 tqdm==4.66.1 tensorboard==2.15.2 tomli==2.0.1 tomli-w==1.0.0 optuna==3.3.0 `
   typing-extensions==4.8.0 delu==0.0.25 rtdl_num_embeddings==0.0.11 rtdl_revisiting_models==0.0.2
 ```
@@ -73,9 +74,10 @@ conda create -n tabm python=3.10 -y
 命令：
 
 ```powershell
-cd "F:\study\大三上\数据分析课设\Tabm\paper"
+conda activate tabm
+cd paper                         # 从仓库根目录进入
 $env:OMP_NUM_THREADS="14"; $env:MKL_NUM_THREADS="14"
-& "D:\Anaconda\envs\tabm\python.exe" bin\model.py exp\debug\0.toml --force
+python bin\model.py exp\debug\0.toml --force
 ```
 
 结果：**通过**（`DONE` 已生成）
