@@ -1,9 +1,17 @@
-# E0 复现实验配置（冻结）
+# 复现实验配置（冻结）与逐实验结果
 
-日期：2026-11-09
-代码：`b53fd7cf2d9be2d66b918ca6cf66e0365e4ce11c`
-环境：conda `tabm`，Python 3.10.22，torch 2.0.1+cpu
-数据：`paper/data`（来自 `data.tar`，SHA256 `D8038250C20A83F241BAB822C32B71C622C032B8C25559E9AB26CAEAFCA5385D`）
+实验集合：**E1–E14 共 14 组**（另含 E0 预实验与 E3b 子实验），分两阶段执行。
+
+| 阶段 | 机器 | 配置规模 | 覆盖实验 | 环境 |
+| --- | --- | --- | --- | --- |
+| CPU | 无 CUDA 笔记本（14 线程） | 缩减骨干（k=8、2×256） | E0、E2、E3、E3b、E4、E5、E6、E7、E8、E9 + 五种子主比较 | `environment.yml` |
+| GPU | RTX 4060 Laptop 8 GB | 官方全规模配置（k=32、3×400 等）；E10 复测缩减配置 | E10、E11、E12、E13、E14 | `environment-gpu.yml` |
+
+- 基线代码：`b53fd7cf2d9be2d66b918ca6cf66e0365e4ce11c`
+- 本作业分支：CPU 阶段 `experiment/e2-baselines`；GPU 阶段 `experiment/gpu-fullscale`
+- 台账记录的 GPU 提交：`ecea95e85`（E10）、`22f7ab7da`（E11–E14）
+- 数据：`paper/data`（来自 `data.tar`，SHA256 `D8038250C20A83F241BAB822C32B71C622C032B8C25559E9AB26CAEAFCA5385D`）
+- 运行规模：CPU 81 次训练 run + GPU 165 次训练 run；详细复跑步骤见仓库根目录 `REPRODUCTION.md`
 
 ## 1. 主实验冻结配置
 
@@ -73,19 +81,32 @@ paper/configs/                 # 13 个冻结配置，均以注释标明来源�
 ├── E3-tabm-packed-<dataset>.toml
 ├── E3b-tabm-plr-<dataset>.toml
 ├── E4-tabm-<dataset>.toml     # dataset ∈ {california, churn}，k 由脚本替换
+├── environment.yml            # CPU 阶段环境
+├── environment-gpu.yml        # GPU 阶段环境（conda export，无 prefix 行）
+├── gpu_info.txt               # GPU 驱动 / 显存快照
 └── README.md
 
-paper/exp/reproduce/           # 运行配置与输出（被 .gitignore 排除，不入库）
+paper/exp/reproduce/           # 运行配置与输出（TOML/日志/report.json/summary.json/DONE 入库，权重与预测排除）
 ├── E2-baseline/<method>/<dataset>/<seed>.toml + <seed>.log + <seed>/
 ├── E3/<method>/<dataset>/<seed>.toml + ...
 ├── E3b/<dataset>/<seed>.toml + ...
-└── E4/<dataset>/k=<k>/<seed>.toml + ...
+├── E4/<dataset>/k=<k>/<seed>.toml + ...
+└── gpu/<matrix>/<method>/<dataset>/<tag>/<seed>.toml + <seed>.log + <seed>/report.json
+
+paper/results/                 # 汇总台账
+├── E2 … E9、main5/{runs,summary}*.csv
+└── gpu/
+    ├── e10 … e14/{runs,summary}.csv
+    ├── e13/frozen_selection.csv     # E13 事前冻结记录
+    ├── gpu_mem_e10.csv、gpu_mem_e11{,b,c}.csv   # 显存采样
+    └── e11/{deviation.csv,figures/}
 ```
 
-**配置可追溯性**：runner 只替换模板里的 `seed = ...` 一行（E4 另外替换 `k`），
-每个种子都会把实际使用的 TOML 写到 `exp/reproduce/.../<seed>.toml` 后再交给
-`bin/model.py`，因此「3 行结果」对应「3 份实际配置 + 3 份日志 + 3 个 report.json」；
-提交号同时写入 `paper/results/*/runs.csv` 的 `commit` 列。
+**配置可追溯性**：CPU runner 只替换模板里的 `seed = ...` 一行（E4 另外替换 `k`）；
+GPU runner `paper/scripts/run_gpu_matrix.py` 从 CPU 冻结配置（E10/E12）或官方配置
+（E11/E13/E14）派生，只叠加矩阵指定的 override。两者都会把**实际使用的 TOML** 写到
+`exp/reproduce/.../<seed>.toml` 后再交给 `bin/model.py`，因此每条结果都对应
+「实际配置 + 日志 + report.json」；提交号同时写入 `results/**/runs.csv` 的 `commit` 列。
 
 ```powershell
 conda activate tabm
@@ -93,34 +114,50 @@ cd paper                         # 从仓库根目录进入
 $env:OMP_NUM_THREADS="14"; $env:MKL_NUM_THREADS="14"
 # 把 configs 下的模板复制到 exp/reproduce 的对应目录后运行
 python bin\model.py exp\reproduce\E0-tabm-k8\0.toml --force
+
+# GPU 阶段（conda activate tabm-gpu）
+python scripts\run_gpu_matrix.py e11 --seeds 0,1,2 --datasets california,churn,house
 ```
 
-## 4. 实验矩阵与执行状态（全部已执行完毕）
+## 4. 实验矩阵与执行状态（E0–E14 全部执行完毕；统计口径为 E1–E14 共 14 组）
 
-| 实验 | 数据集 | 方法/内容 | 种子 | 状态 |
-| --- | --- | --- | --- | --- |
-| E2 基线 | california、churn、house | MLP、MLP† | 0/1/2 | 18/18 完成 |
-| E3 主方法 | california、churn、house | TabM、TabM-packed | 0/1/2 | 18/18 完成 |
-| E3b 解混淆 | california、churn、house | TabM + 分段线性嵌入 | 0/1/2 | 9/9 完成 |
-| E4 k 分析 | california、churn | TabM，k=1/2/4/8/16/32 | 0（探索性） | 12/12 完成 |
-| E5 效率 | 合成负载（california 形状） | plain/TabM/TabM-packed | 3 次重复 | 完成 |
-| E6 误差 | 复用 E2/E3/E3b 预测 | 十分位、校准、配对胜负 | 0/1/2 | 完成 |
-| E7 独立实现 | 合成张量 | 前向等价与参数量闭式 | — | 7 项检查全通过 |
-| E9 定位 | 官方 10 个数据集的报告 | 效应量分布 | — | 完成 |
-| 五种子主比较 | california、churn、house | MLP、TabM（E2/E3 追加 seed 3/4） | 0–4 | 12/12 完成 |
-| E8 标签噪声 | california | MLP、TabM，噪声 10%/20% | 0/1/2 | 12/12 完成 |
+| 实验 | 阶段 | 数据集 | 方法 / 内容 | 种子 | run 数 | 状态 |
+| --- | --- | --- | --- | --- | --- | --- |
+| E0 预实验 | CPU | california | TabM k=8 / k=16 + debug MLP | 单次 | 3 | 完成（不计入统计） |
+| E1 五种子主比较 | CPU | california、churn、house | MLP、TabM（E2/E3 追加 seed 3/4） | 0–4 | —（含于 E2/E3） | 12/12 完成 |
+| E2 基线 | CPU | california、churn、house | MLP（seed 0–4）、MLP†（seed 0–2） | 0–4 / 0–2 | 24 | 24/24 完成 |
+| E3 主方法 | CPU | california、churn、house | TabM（seed 0–4）、TabM-packed（seed 0–2） | 0–4 / 0–2 | 24 | 24/24 完成 |
+| E3b 解混淆 | CPU | california、churn、house | TabM + 分段线性嵌入 | 0–2 | 9 | 9/9 完成 |
+| E4 k 分析 | CPU | california、churn | TabM，k=1/2/4/8/16/32 | 0（探索性） | 12 | 12/12 完成 |
+| E5 效率 | CPU | 合成负载（california 形状） | plain / TabM / TabM-packed | 3 次重复 | — | 完成 |
+| E6 误差 | CPU | 复用 E2/E3/E3b 预测 | 十分位、校准、配对胜负 | 0–2 | — | 完成 |
+| E7 独立实现 | CPU | 合成张量 | 前向等价与参数量闭式 | — | — | 7 项检查全通过 |
+| E8 标签噪声 | CPU | california | MLP、TabM，噪声 10%/20% | 0–2 | 12 | 12/12 完成 |
+| E9 定位 | CPU | 官方 10 个数据集的报告 | 效应量分布 | — | — | 完成 |
+| E10 硬件一致性 | GPU | california、churn、house | FP32 18 + bf16 6 | 0–2 | 24 | 24/24 完成 |
+| E11 全规模复现 | GPU | 9 个数据集（`microsoft` 未跑） | MLP、TabM（官方全配置，k=32） | 0–2 | 54 | 54/54 完成 |
+| E12 缩减代价 | GPU | california、house | TabM，r0→r3 四级恢复 | 0–2 | 24 | 24/24 完成 |
+| E13 等参数量对照 | GPU | california、churn、house | MLP，3 个宽度倍数 | 0–2 | 27 | 27/27 完成 |
+| E14 超参敏感性 | GPU | california、churn | TabM，lr × dropout 9 格点 | 0–1 | 36 | 36/36 完成 |
 
-下面按实验给出配置、结果与结论；各小节中的数字为原 3 种子（seed 0–2）实测值，
-E2/E3 现已扩展到 5 种子（seed 0–4），五种子汇总、逐种子配对差与 bootstrap CI 见
-`results/main5/{summary,by_seed,paired}.csv`（结论方向与 3 种子一致，见下方 E8 前的补充小节）；
-E3b/E8 为 3 种子均值；E4 为单种子探索性（见其小节说明）。
+合计 246 次训练 run（CPU 81 + GPU 165）；E5–E7、E9 与图表脚本为只读分析，不训练。
+E1 的 12 次即 E2/E3 中追加的 seed 3/4（各 6 次），已包含在 E2/E3 的 24 次内，不重复计数；
+E0 的 3 次预实验不进入统计。
+
+下面按**执行顺序**给出各实验的配置、结果与结论：先 CPU 阶段（E2 → E3 → E3b → E4 → E5 →
+E6 → E7 → E9 → 五种子 → E8），再 GPU 阶段（E10 → E11 → E12 → E13 → E14），与台账时间一致。
+各小节中的数字为原 3 种子（seed 0–2）实测值；E2/E3 现已扩展到 5 种子（seed 0–4），
+五种子汇总、逐种子配对差与 bootstrap CI 见 `results/main5/{summary,by_seed,paired}.csv`
+（结论方向与 3 种子一致）；E3b/E8 为 3 种子均值；E4 为单种子探索性（见其小节说明）；
+GPU 阶段 E10–E13 为 3 种子、E14 为 2 种子。
 
 ### E2 基线说明
 
 - `mlp` 与 `mlp-piecewiselinear` 均直接使用官方 tuned 配置
   `exp/<method>/<dataset>/0-evaluation/0.toml`，只替换 `seed`。
 - 运行配置生成到 `exp/reproduce/E2-baseline/<method>/<dataset>/<seed>.toml`，
-  原始日志与报告保留在同目录，已被 `.gitignore` 排除。
+  原始日志与报告保留在同目录；按仓库 `.gitignore` 的例外规则，TOML、日志、
+  `report.json`、`summary.json` 与 `DONE` 入库，权重、预测数组与 tfevents 不入库。
 - 执行脚本：`paper/scripts/run_e2_baselines.ps1`；执行台账：
   `paper/results/E2/runs.csv`。
 - 基线宽度（如 house 的 848、churn 的 752）来自官方调参结果，**不缩减**；
@@ -129,10 +166,11 @@ E3b/E8 为 3 种子均值；E4 为单种子探索性（见其小节说明）。
 
 ### E2 执行结果（2026-11-10，commit `38f6b0067`）
 
-18/18 用例成功（`exit_code = 0` 且生成 `DONE`），总墙钟时间约 39 分钟
-（09:15~09:54），逐次耗时 14 秒~5 分 25 秒。台账 `paper/results/E2/runs.csv`，
+首轮 18/18 用例成功（`exit_code = 0` 且生成 `DONE`），总墙钟时间约 39 分钟
+（09:15~09:54），逐次耗时 14 秒~5 分 25 秒；后续按 E1 为 MLP 追加 seed 3/4（6 次），
+台账最终为 24 run。台账 `paper/results/E2/runs.csv`，
 汇总 `paper/results/E2/summary.csv`，原始日志在
-`paper/exp/reproduce/E2-baseline/<method>/<dataset>/<seed>.log`（已被 Git 忽略）。
+`paper/exp/reproduce/E2-baseline/<method>/<dataset>/<seed>.log`（按 `.gitignore` 例外规则入库）。
 
 | 方法 | california RMSE | churn Accuracy | house RMSE |
 | --- | --- | --- | --- |
@@ -149,7 +187,8 @@ E3b/E8 为 3 种子均值；E4 为单种子探索性（见其小节说明）。
 
 ### E3 执行结果（2026-11-10，commit `51ecb5954`）
 
-18/18 用例成功，墙钟 10:16~11:24（约 68 分钟）。配置见本目录
+首轮 18/18 用例成功，墙钟 10:16~11:24（约 68 分钟）；后续按 E1 为 TabM 追加 seed 3/4
+（6 次），台账最终为 24 run。配置见本目录
 `E3-<method>-<dataset>.toml`：TabM 取官方 `tabm-sharetrainingbatches/<dataset>`
 的调参结果，只缩减 `k=8`、`2×256`；TabM-packed 与之一一对应，仅 `arch_type` 不同。
 台账 `results/E3/runs.csv`，跨实验汇总 `results/comparison.csv`。
@@ -411,7 +450,7 @@ k=1 在把 `r,s` 置 1、`bias` 置为共享偏置后与普通 MLP 输出完全�
 > `exp/reproduce/`（run 配置、日志、report/summary、DONE 已入库；权重、预测数组与
 > tfevents 由全局 `.gitignore` 规则排除）。
 
-## 五种子主比较（E2/E3 追加 seed 3/4，2026-11-12）
+### E1 五种子主比较（E2/E3 追加 seed 3/4，2026-11-12）
 
 动机：原 E2/E3 只有 3 种子；把主比较升到 5 种子以加固 C1 的统计支撑。
 新增 12 个 run（commit `fcfa91680`），运行器 `scripts/run_extensions.py`（可中断续跑），
@@ -428,7 +467,7 @@ CI 为 10000 次 bootstrap 95% 区间）：
 
 结论：C1 在 5 种子下完全成立——三个数据集 15/15 种子同向，三个配对差 CI 均不包含 0。
 
-## E8 训练标签噪声（california，2026-11-12）
+### E8 训练标签噪声（california，2026-11-12）
 
 **预注册判据（跑之前写定，见 `scripts/run_extensions.py` 头注释）**：若「TabM 在 10%
 噪声下 test RMSE 均值低于干净基线，且 3 个种子里至少 2 个与干净基线同向变化」，
@@ -455,3 +494,199 @@ CI 为 10000 次 bootstrap 95% 区间）：
    +0.0065），**TabM 对标签噪声没有特殊的鲁棒性优势**；但 TabM 的优势在两个噪声
    水平下都保持，bootstrap CI 均不含 0（`results/E8/summary.csv`）。
 3. 因此本实验对 C1 是**中性偏正**：鲁棒性不是 TabM 优势的来源，优势在噪声下依然存在。
+
+---
+
+## GPU 阶段（E10–E14，2026-11-13～14）
+
+| 项目 | 值 |
+| --- | --- |
+| 设备 | NVIDIA GeForce RTX 4060 Laptop GPU（8188 MiB），AMD Ryzen 7 8845H |
+| 环境 | conda `tabm-gpu`：Python 3.10.22、torch 2.3.1+cu121、numpy 1.26.4、scikit-learn 1.7.2、scipy 1.15.3、pandas 2.3.3 |
+| 环境快照 | `environment-gpu.yml`、`gpu_info.txt` |
+| 分支 / 提交 | `experiment/gpu-fullscale`；`ecea95e85`（E10，24 run）、`22f7ab7da`（E11–E14，141 run） |
+| 运行器 | `paper/scripts/run_gpu_matrix.py`（`e10`–`e14` / `all`，支持 `--seeds`、`--datasets`、`--dry-run`） |
+| 台账 | `paper/results/gpu/<matrix>/{runs,summary}.csv` |
+| 逐 run 输出 | `paper/exp/reproduce/gpu/<matrix>/<method>/<dataset>/<tag>/<seed>.{toml,log}` + `<seed>/report.json` |
+
+`tag` 命名：E10 为 `fp32`/`bf16`；E11 为 `full`；E12 为 `r0`~`r3`；E13 为宽度倍数
+（如 `w2.5`）；E14 为 `lr1_dr0.21` 形式。
+
+> E11 使用官方 `exp/tabm/<dataset>/0-evaluation/0.toml`（`share=false`、k=32、3×400、
+> 带 weight_decay），与 CPU 阶段的 `tabm-sharetrainingbatches`（`share=true`、3×352）
+> **不是同一变体**，跨阶段数值不可直接比较。`all --dry-run` 展开为 171 run
+> （E11 含 `microsoft` 的 60 run）；实际运行 E11 时 `microsoft` 未跑，故为 54 run。
+
+### E10 执行结果：硬件一致性与 bf16（2026-11-13，commit `ecea95e85`）
+
+| 项目 | 值 |
+| --- | --- |
+| 矩阵 | FP32 18（3 数据集 × 2 方法 × 3 种子）+ bf16 6（california × 2 方法 × 3 种子）= 24 |
+| 配置 | MLP 用官方 `exp/mlp/<dataset>/0-evaluation/0.toml`，仅把 `amp` 改为 `false`；TabM 用 `E3-tabm-<dataset>.toml`，同样只改 `amp` |
+| 结果 | **24/24 成功**；合计 932.4 s，单 run 平均 38.9 s、最长 70.5 s（california TabM bf16 seed 0） |
+| 显存 | 采样 99 点（每 15 s），峰值 1322 MiB，中位数 692 MiB |
+| 产物 | `results/gpu/e10/{runs,summary}.csv`、`results/gpu/gpu_mem_e10.csv`、`results/gpu/e10_runner.log` |
+
+与 CPU 台账逐种子配对的种子均值（`score` 越大越好）：
+
+| 数据集 | 方法 | CPU 均值 | GPU 均值 | GPU 标准差 | 相对差 |
+| --- | --- | --- | --- | --- | --- |
+| california | MLP | −0.4968 | −0.4925 | 0.0051 | 0.86% |
+| california | TabM | −0.4711 | −0.4733 | 0.0044 | 0.48% |
+| churn | MLP | 0.8520 | 0.8593 | 0.0023 | 0.86% |
+| churn | TabM | 0.8587 | 0.8582 | 0.0008 | 0.06% |
+| house | MLP | −31005 | −31256 | 484 | 0.81% |
+| house | TabM | −30798 | −30548 | 359 | 0.81% |
+
+判定：种子均值相对差 0.06%~0.86%，单种子最大 2.57%（california TabM seed 1）；
+bf16 与 FP32 的 6 组差值中 4 组 ≤1.5%，最大 2.60%。california 与 house 的
+「TabM 优于 MLP」方向不变；churn 的 seed 1/2 出现符号翻转，但幅度（0.0025 / 0.0015）
+小于 CPU 端该差值的种子标准差（0.0019），属噪声量级。**CPU 与 GPU 的 1% 级差异不能
+归因为单一因素**（浮点路径、cuDNN 算法、库版本均可能参与），本阶段不做因果归因。
+
+### E11 执行结果：官方全规模复现（2026-11-13，commit `22f7ab7da`）
+
+配置直接取官方 `exp/{mlp,tabm}/<dataset>/0-evaluation/0.toml`，保留 `amp = true` 与完整
+结构（TabM 为 k=32、`share=false`）。9 个数据集 × 2 方法 × 3 种子 = 54 run，全部 `ok`。
+
+| 数据集 | 方法 | 官方值 | GPU 三种子均值（sd） | 相对官方 | CPU 缩减均值 | GPU 与 CPU 相对差 |
+| --- | --- | --- | --- | --- | --- | --- |
+| adult | MLP | 0.855353 | 0.854329 (0.0011) | 0.12% | — | — |
+| adult | TabM | 0.857503 | 0.856786 (0.0005) | 0.08% | — | — |
+| black-friday | MLP | −0.695186 | −0.695254 (0.0004) | 0.01% | — | — |
+| black-friday | TabM | −0.686259 | −0.686634 (0.0005) | 0.05% | — | — |
+| california | MLP | −0.492681 | −0.494717 (0.0051) | 0.41% | −0.496781 | 0.42% |
+| california | TabM | −0.441786 | −0.442241 (0.0008) | 0.10% | −0.471069 | 6.12% |
+| churn | MLP | 0.854000 | 0.856833 (0.0025) | 0.33% | 0.852000 | 0.57% |
+| churn | TabM | 0.858500 | 0.859667 (0.0003) | 0.14% | 0.858667 | 0.12% |
+| covtype2 | MLP | 0.964063 | 0.961214 (0.0020) | 0.30% | — | — |
+| covtype2 | TabM | 0.974218 | 0.973965 (0.0001) | 0.03% | — | — |
+| diamond | MLP | −0.137776 | −0.140527 (0.0014) | **2.00%** | — | — |
+| diamond | TabM | −0.129329 | −0.131169 (0.0012) | **1.42%** | — | — |
+| higgs-small | MLP | 0.719837 | 0.720704 (0.0017) | 0.12% | — | — |
+| higgs-small | TabM | 0.741458 | 0.740524 (0.0013) | 0.13% | — | — |
+| house | MLP | −31187.35 | −31060.81 (447.8) | 0.41% | −31005.46 | 0.18% |
+| house | TabM | −29876.04 | −30039.30 (221.8) | 0.55% | −30797.89 | 2.46% |
+| otto | MLP | 0.819813 | 0.819462 (0.0015) | 0.04% | — | — |
+| otto | TabM | 0.827246 | 0.827354 (0.0019) | 0.01% | — | — |
+
+判定与要点：
+
+- **16/18 组相对官方值 ≤0.55%**，管线、数据与官方实现的一致性得到支持。diamond 两行为
+  1.42% 与 2.00%，但该数据集 RMSE 量级 0.13，2.00% 约等于 0.0028，小于该组种子标准差
+  （0.0014）与 E10 单种子最大差异（2.57%）。
+- **方法排序 9/9 一致**：「MLP 得分 − TabM 得分」在 9 个数据集上全部为负（adult −0.0025、
+  black-friday −0.0086、california −0.0525、churn −0.0028、covtype2 −0.0128、diamond −0.0094、
+  higgs-small −0.0198、house −1021.5、otto −0.0079）。
+- **同配置同种子可复现**：california MLP 的 3 个 GPU 值与 E10 的 bf16 组逐值相同。
+- **缩减代价可见**：TabM 的 GPU 全配置与 CPU 缩减值相差 6.12%（california）、2.46%（house），
+  属配置规模差异，由 E12 分级量化，不是复现失败。
+- 耗时：54 run 合计 40,730 s（11.3 h），平均 754 s，最长 14,999 s（covtype2 TabM）。
+  显存峰值 7868 MiB，`covtype2` 之后基本贴近 8 GB 上限，未 OOM。
+- **`microsoft` 未跑**：官方配置 TabM k=32、5×544、batch 1024、约 1.1M 行 × 137 特征；
+  按 covtype2 吞吐外推单 run 约 12~14 h、6 run 约 3 天，显存几乎必然超过 8 GB。
+  因此 E11 覆盖 **9/10 个数据集**，该决定需在差异表与台账中如实列出。
+
+### E12 执行结果：缩减代价拆解（2026-11-14，commit `22f7ab7da`）
+
+california / house × 4 级 × 3 种子 = 24 run，全部 `ok`，合计约 30 min。四级定义：
+
+| 级 | 起点 / 相对上一级的改动 | california 参数量 | house 参数量 |
+| --- | --- | --- | --- |
+| r0 | CPU 冻结配置 `E3-tabm-<dataset>.toml`（k=8、2×256、`share=true`） | 79,944 | 82,056 |
+| r1 | 仅 `k` 8→32 | 117,024 | 119,328 |
+| r2 | 再恢复官方 backbone 层数与宽度（california 3×400、house 5×784），仍 `share=true`，沿用 CPU 冻结的 lr/dropout/weight_decay | 438,688 | 2,848,032 |
+| r3 | 官方配置 `exp/tabm/<dataset>/0-evaluation/0.toml`：`share=false`，换用官方 lr/dropout/weight_decay | 438,688 | 2,848,032 |
+
+三种子均值（`score`，括号内为标准差）与逐级增量：
+
+| 数据集 | r0 | r1 | r2 | r3 | r0→r3 累计 |
+| --- | --- | --- | --- | --- | --- |
+| california | −0.471641 (0.0049) | −0.468742 (0.0068) | −0.453582 (0.0046) | −0.442241 (0.0008) | +0.029400（6.2%） |
+| house | −31071.7 (130.5) | −30515.9 (145.2) | −30074.4 (67.6) | −30039.3 (221.8) | +1032.4（3.3%） |
+
+判定：
+
+- **r3 与 E11 的 `full` 逐值相同**（california、house 各 3 种子，6/6），说明配置恢复链终点
+  与 E11 使用的官方配置完全对齐。
+- r0→r3 在两个数据集、3 个种子上全部改善；方向稳定。
+- r1→r2（恢复官方层数与宽度）是方向最稳定的一级（6/6 种子改善；california +0.0152、
+  house +441.5）。
+- **方向不稳的两级需如实记录**：california 的 r0→r1 均值 +0.0029 但仅 1/3 种子改善，
+  增量小于种子标准差（0.0049/0.0068）；house 的 r2→r3 均值 +35.1 小于两级标准差
+  （67.6/221.8），且仅 1/3 种子改善。不得写成「r1 优于 r0」或「r3 优于 r2」。
+- **不能按级归因**：每级同时改动 k、层宽、权重共享与优化器，r2 还把参数规模提高
+  5.5 倍（california）与 34.7 倍（house），只能描述配置变化与结果的关联。
+
+### E13 执行结果：等参数量 MLP 对照（2026-11-14，commit `22f7ab7da`）
+
+3 数据集 × 3 候选宽度 × 3 种子 = 27 run，全部 `ok`，合计约 14 min。选定规则在任何测试
+指标产生前冻结：按参数量公式离线计算三个候选，取与官方 TabM 参数量最接近的一组，把选定
+tag、参数比与匹配区间写入 `results/gpu/e13/frozen_selection.csv`（2026-11-14 17:41:15，
+commit `22f7ab7da`）。
+
+| 数据集 | tag | d_block | 冻结参数比 | 实测参数量 | 选定 |
+| --- | --- | --- | --- | --- | --- |
+| california | w2 | 416 | 0.4049 | 177,633 | |
+| california | w2.5 | 520 | 0.6294 | 276,121 | |
+| california | **w3** | 624 | 0.9032 | 396,241 | **是** |
+| churn | w0.22 | 165 | 0.7217 | 140,087 | |
+| churn | **w0.26** | 196 | 1.0138 | 196,786 | **是** |
+| churn | w0.3 | 226 | 1.3436 | 260,806 | |
+| house | w1.5 | 1272 | 0.5766 | 1,642,153 | |
+| house | **w2** | 1696 | 1.0213 | 2,908,641 | **是** |
+| house | w2.5 | 2120 | 1.5922 | 4,534,681 | |
+
+9 组实测参数量与冻结阶段的公式预测完全一致，参数比得到实测确认。选定组与基线对照
+（基线取自 E11，同平台、同种子数）：
+
+| 数据集 | 选定组 | 官方 MLP | 官方 TabM | TabM − 等参数 MLP |
+| --- | --- | --- | --- | --- |
+| california | −0.502751 (0.0033) | −0.494717 (0.0051) | −0.442241 (0.0008) | −0.060510 |
+| churn | 0.857500 (0.0022) | 0.856833 (0.0025) | 0.859667 (0.0003) | +0.002167 |
+| house | −30900.4 (292.1) | −31060.8 (447.8) | −30039.3 (221.8) | +861.1 |
+
+判定：
+
+- **参数对齐后 TabM 仍更好，且 9/9（3 数据集 × 3 种子）方向一致**：california 差 0.0605
+  （约等参 MLP RMSE 的 12%）、house 861（2.8%）、churn 0.0022（0.25 个百分点）。
+- churn 的绝对差距虽小，但 TabM 种子标准差仅 0.0003，差距约为其 7 倍；只支持方向一致，
+  不宜表述为「显著」。
+- **改变 MLP 宽度不能复制 TabM 的优势**：california 加宽后比官方 MLP 差 0.0080（3/3 种子），
+  churn 调窄后高 0.0007（2/3 种子），house 加宽后高 160（2/3 种子），方向不一致。
+- 三个候选的均值跨度（约 0.0042 / 0.0035 / 290）与种子标准差同量级；选定组恰好是三者中
+  均值最好的，但这是**事后观察**，不能反过来当作冻结规则的依据。
+- 限制：california 的参数比 0.9032 贴近 0.9 下沿，是三个候选中最不理想的一次匹配；
+  E13 只覆盖 3 个数据集与固定三档宽度，不得事后扩大候选范围。
+
+### E14 执行结果：超参敏感性（2026-11-14，commit `22f7ab7da`）
+
+california / churn × 9 格点 × 2 种子 = 36 run，全部 `ok`，合计约 40 min。网格为
+lr ×{0.5, 1, 2}（相对官方 lr）与 dropout ×{0.10, 官方值, 0.30}；官方 dropout 为
+california 0.2077（标签 `dr0.21`）、churn 0.0（`dr0.00`）。
+
+| 排名 | california 格点 | 测试分 | 验证分 | churn 格点 | 测试分 | 验证分 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | lr2_dr0.30 | −0.441436 | −0.449238 | lr2_dr0.10 | 0.862250 | 0.871563 |
+| 2 | lr0.5_dr0.30 | −0.441925 | −0.446707 | lr0.5_dr0.00 | 0.861250 | 0.871875 |
+| 3 | lr2_dr0.21 | −0.442053 | −0.447944 | lr0.5_dr0.30 | 0.861000 | 0.870938 |
+| 4 | **lr1_dr0.21（官方）** | −0.442687 | −0.444602（验证第 1） | lr2_dr0.00 | 0.861000 | 0.870313 |
+| 5 | lr0.5_dr0.21 | −0.442829 | −0.445686 | lr0.5_dr0.10 | 0.860500 | 0.873125（验证第 1） |
+| 6 | lr1_dr0.30 | −0.444038 | −0.448275 | lr1_dr0.10 | 0.860500 | 0.872188 |
+| 7 | lr2_dr0.10 | −0.444638 | −0.446136 | lr2_dr0.30 | 0.860250 | 0.870625 |
+| 8 | lr1_dr0.10 | −0.446195 | −0.447968 | **lr1_dr0.00（官方）** | 0.859500 | 0.871875 |
+| 9 | lr0.5_dr0.10 | −0.446855 | −0.448153 | lr1_dr0.30 | 0.858750 | 0.870000 |
+
+判定：
+
+- 官方格点与 E11 逐值一致（california `lr1_dr0.21`、churn `lr1_dr0.00`，4/4），说明叠加
+  网格没有改动基线配置。
+- **影响量级与种子噪声同阶**：测试极差 california 0.005419（约 RMSE 的 1.2%）、churn 0.0035
+  （0.35 个百分点），对应种子波动约 0.0033 / 0.0022。
+- **排序不可复现**：验证集最优格点在测试集上分别为 california 第 4、churn 第 5；val 与 test
+  前三名重合 0/3 与 1/3；按 val 选点的测试损失 0.001251 / 0.00175；两种子的格点排序一致率
+  63.9% / 44.4%（后者低于 50%）。
+- california 的 `dr0.10` 三格全部落在后三名，说明低于官方 dropout 会拖累表现；churn 上方向
+  不一致，不能推广为规律。
+- 结论口径：E14 只支持「超参能在噪声量级上移动指标、当前预算下无法稳定选出最优格点」，
+  不支持替换官方配置或据此做调参声明；结论不外推到其余 7 个数据集。

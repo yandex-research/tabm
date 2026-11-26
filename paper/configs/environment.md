@@ -1,10 +1,20 @@
 # TabM 复现环境与冒烟记录
 
-记录时间：2026-11-09
+记录时间：2026-11-09（CPU 阶段）、2026-11-13～14（GPU 阶段）
 执行目录：`paper/`（相对仓库根目录）
-代码版本：`b53fd7cf2d9be2d66b918ca6cf66e0365e4ce11c`（官方仓库 `main`）
+代码版本：基线 `b53fd7cf2d9be2d66b918ca6cf66e0365e4ce11c`（官方仓库 `main`）；
+本作业分支 CPU 阶段 `experiment/e2-baselines`、GPU 阶段 `experiment/gpu-fullscale`
+
+两个阶段使用互相独立的 conda 环境，分别记录、分别回溯：
+
+| 阶段 | conda 环境 | 机器 | 覆盖实验 | 快照 |
+| --- | --- | --- | --- | --- |
+| CPU | `tabm` | 无 CUDA 笔记本 | E0、E2、E3、E3b、E4、E5、E6、E7、E8、E9、五种子 | `environment.yml` |
+| GPU | `tabm-gpu` | RTX 4060 Laptop 8 GB | E10、E11、E12、E13、E14 | `environment-gpu.yml`、`gpu_info.txt` |
 
 ## 1. 硬件与系统
+
+### 1.1 CPU 阶段
 
 | 项目 | 值 |
 | --- | --- |
@@ -14,9 +24,19 @@
 | GPU | 无 CUDA（Intel Arc 核显，PyTorch 使用 CPU） |
 | 线程设置 | `OMP_NUM_THREADS=14`、`MKL_NUM_THREADS=14` |
 
+### 1.2 GPU 阶段
+
+| 项目 | 值 |
+| --- | --- |
+| 系统 | Windows 11 |
+| GPU | NVIDIA GeForce RTX 4060 Laptop GPU，8188 MiB |
+| CPU | AMD Ryzen 7 8845H |
+| 驱动 / CUDA | 555.97 / 12.5 |
+| 原始输出 | `gpu_info.txt`（`nvidia-smi` 全量输出） |
+
 ## 2. 软件环境
 
-conda 环境：`tabm`（Python 3.10.22）
+### 2.1 CPU 阶段：`tabm`（Python 3.10.22）
 
 | 包 | 版本 |
 | --- | --- |
@@ -34,6 +54,7 @@ conda 环境：`tabm`（Python 3.10.22）
 | tomli / tomli-w | 2.0.1 / 1.0.0 |
 | tqdm | 4.66.1 |
 | typing_extensions | 4.8.0 |
+| matplotlib | 3.10.9（仅出图） |
 
 `torch.cuda.is_available() == False`；训练日志中 `AMP enabled: False`。
 
@@ -47,6 +68,38 @@ python -m pip install numpy==1.26.3 scipy==1.11.3 scikit-learn==1.3.1 pandas==2.
   loguru==0.7.2 tqdm==4.66.1 tensorboard==2.15.2 tomli==2.0.1 tomli-w==1.0.0 optuna==3.3.0 `
   typing-extensions==4.8.0 delu==0.0.25 rtdl_num_embeddings==0.0.11 rtdl_revisiting_models==0.0.2
 ```
+
+### 2.2 GPU 阶段：`tabm-gpu`（Python 3.10.22）
+
+| 包 | 版本 |
+| --- | --- |
+| torch | 2.3.1+cu121 |
+| numpy | 1.26.4 |
+| scipy | 1.15.3 |
+| scikit-learn | 1.7.2 |
+| pandas | 2.3.3 |
+
+安装命令：
+
+```powershell
+conda create -n tabm-gpu python=3.10 -y
+conda activate tabm-gpu
+pip install torch==2.3.1 --index-url https://download.pytorch.org/whl/cu121
+pip install -e .
+pip install "numpy<2" pandas scikit-learn tqdm matplotlib delu
+```
+
+快照导出（直接写入交付位置，并去除 `prefix:` 行）：
+
+```powershell
+$yml = conda env export --no-builds | Select-String -NotMatch '^prefix:'
+[System.IO.File]::WriteAllLines("$PWD\paper\configs\environment-gpu.yml", $yml)
+[System.IO.File]::WriteAllLines("$PWD\paper\configs\gpu_info.txt", (nvidia-smi))
+```
+
+> 不要升级或复用 CPU 阶段的 `tabm` 环境；两阶段必须能分别回溯。
+> 如遇 `.pth` 中文路径导致解释器启动失败（`UnicodeDecodeError: 'gbk'`），
+> 应移除或改写 `site-packages` 中指向含中文路径的 `.pth`，不要在环境里留下失效路径。
 
 ## 3. 数据
 
@@ -66,6 +119,21 @@ python -m pip install numpy==1.26.3 scipy==1.11.3 scikit-learn==1.3.1 pandas==2.
 | churn | binclass | 6,400 / 1,600 / 2,000 |
 | house | regression | 14,581 / 3,646 / 4,557 |
 | adult | binclass | 26,048 / 6,513 / 16,281 |
+
+GPU 阶段使用同一份 `paper/data`，十个数据集的目录大小（其余划分见各自 `info.json`）：
+
+| 数据集 | 任务 | 目录大小 | 是否参与 GPU 结论 |
+| --- | --- | --- | --- |
+| adult | 二分类 | 36 MB | 是（E11） |
+| black-friday | 回归 | 17 MB | 是（E11） |
+| california | 回归 | 1 MB | 是（E10–E13，E14） |
+| churn | 二分类 | 1 MB | 是（E10–E11，E13，E14） |
+| covtype2 | 多分类 | 40 MB | 是（E11） |
+| diamond | 回归 | 7 MB | 是（E11） |
+| higgs-small | 二分类 | 11 MB | 是（E11） |
+| house | 回归 | 1 MB | 是（E10–E13） |
+| microsoft | 二分类 | 627 MB | **否**（未跑，见 §15） |
+| otto | 多分类 | 22 MB | 是（E11） |
 
 ## 4. 冒烟测试结果
 
@@ -152,6 +220,29 @@ dropout = 0.1697377329739597
 
 对比 k=8：RMSE 0.474324 vs 0.474932，差距仅 0.0006，小于种子波动量级；但训练时间几乎翻倍。初步说明在该配置下 **k 从 8 增到 16 的收益已饱和**（可作为 C3 的预实验证据，正式结论仍需多种子）。
 
+### 4.6 GPU 阶段环境验收（2026-11-13）
+
+三项检查全部通过：
+
+```powershell
+conda activate tabm-gpu
+python -c "import torch;print(torch.__version__, torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+python -c "import tabm, rtdl_num_embeddings, delu; print('deps ok')"
+python -m pytest tests -q
+```
+
+结果：`2.3.1+cu121 True NVIDIA GeForce RTX 4060 Laptop GPU`、`deps ok`、测试全绿（102 项）。
+
+矩阵展开检查（不训练，只校验路径与配置派生）：
+
+```powershell
+python scripts\run_gpu_matrix.py all --dry-run --seeds 0,1,2
+```
+
+期望并实测：**171 runs**（E10 24 + E11 60 + E12 24 + E13 27 + E14 36），最后一行为
+`finished: 171/171 ok`。其中 E11 的 60 run 含 `microsoft`；实际运行 E11 时该数据集未跑，
+因此 E11 台账为 54 run（9 数据集）。
+
 ## 5. 配置决策（E0 冻结）
 
 | 项目 | 决策 |
@@ -162,6 +253,7 @@ dropout = 0.1697377329739597
 | k 分析 | {1, 2, 4, 8, 16, 32}，只跑 1 个种子；k=32 单次预计 30 分钟左右 |
 | 不跑 | 官方 k=32 + 3×400 + `share_training_batches=false` 的全量配置 |
 | 记录要求 | 所有缩减写入「原文-本项目差异表」，不声称逐位复现原文 Figure 3 |
+| GPU 阶段 | E11 改用官方全配置（k=32、3×400、`share=false`）；E10 复用 CPU 冻结配置，仅把 `amp` 改为 `false` |
 
 **初步结论**：k=8 与 k=16 的 test RMSE 几乎相同，而 k=16 耗时翻倍；因此主实验选 k=8，把 k=16/32 留给 k 分析的饱和趋势验证。
 
@@ -175,7 +267,7 @@ dropout = 0.1697377329739597
 | 结果 | **18/18 成功**（`exit_code=0` 且存在 `DONE`），0 失败 |
 | 墙钟 | 09:15~09:54，约 39 分钟；单次 14 秒~5 分 25 秒 |
 | 台账 | `Tabm/paper/results/E2/runs.csv`；汇总 `summary.csv` |
-| 原始日志 | `Tabm/paper/exp/reproduce/E2-baseline/<method>/<dataset>/<seed>.log`（未提交） |
+| 原始日志 | `Tabm/paper/exp/reproduce/E2-baseline/<method>/<dataset>/<seed>.log`（按 `.gitignore` 例外规则入库） |
 | 运行台 | `logs/E2_runner.log` |
 
 | 方法 | california RMSE | churn Accuracy | house RMSE |
@@ -314,4 +406,169 @@ TabM 的 `(B,K,D)` broadcast 更友好。故本项目不主张 Figure 4 的「�
 **10/10 全部为正**。我们的位置：california +5.18%（60 百分位）、churn +0.67pp（40）、house +0.67%（20）。
 结论：方向一致，幅度处于官方分布中低区间且与预算削减相符；house 衰减最大（我们的 MLP 略强、TabM 被削减）。
 本地数据包只有 10 个数据集，报告中不得声称覆盖论文的 46 个。
+
+---
+
+## 14. E10 硬件一致性与 bf16（2026-11-13，commit `ecea95e85`）
+
+| 项目 | 值 |
+| --- | --- |
+| 脚本 | `paper/scripts/run_gpu_matrix.py e10 --seeds 0,1,2` |
+| 矩阵 | FP32 18（3 数据集 × 2 方法 × 3 种子）+ bf16 6（california × 2 方法 × 3 种子）= 24 |
+| 配置来源 | MLP 用官方 `exp/mlp/<dataset>/0-evaluation/0.toml` 仅改 `amp=false`；TabM 用 `configs/E3-tabm-<dataset>.toml` 同样只改 `amp` |
+| 结果 | **24/24 成功**；合计 932.4 s，单 run 平均 38.9 s、最长 70.5 s |
+| 显存 | 采样 99 点（每 15 s），峰值 1322 MiB，中位数 692 MiB |
+| 台账 / 采样 | `results/gpu/e10/{runs,summary}.csv`、`results/gpu/gpu_mem_e10.csv` |
+
+种子均值与 CPU 台账逐种子配对（`score` 越大越好）：
+
+| 数据集 | 方法 | CPU 均值 | GPU 均值 | GPU 标准差 | 相对差 |
+| --- | --- | --- | --- | --- | --- |
+| california | MLP | −0.4968 | −0.4925 | 0.0051 | 0.86% |
+| california | TabM | −0.4711 | −0.4733 | 0.0044 | 0.48% |
+| churn | MLP | 0.8520 | 0.8593 | 0.0023 | 0.86% |
+| churn | TabM | 0.8587 | 0.8582 | 0.0008 | 0.06% |
+| house | MLP | −31005 | −31256 | 484 | 0.81% |
+| house | TabM | −30798 | −30548 | 359 | 0.81% |
+
+判定：**同配置、同数据、同种子，仅更换硬件与数值精度路径后，种子均值的相对差为
+0.06%~0.86%，单种子最大 2.57%**（california TabM seed 1）。bf16 与同配置 FP32 的 6 组
+差值中 4 组 ≤1.5%、最大 2.60%，幅度与种子间波动同量级。california 与 house 的
+「TabM 优于 MLP」方向在 GPU 上保持不变；churn 的 seed 1/2 出现符号翻转，但幅度
+（0.0025 / 0.0015）小于 CPU 端该差值的种子标准差（0.0019），属噪声量级。
+**结论只能表述为「GPU 可作为后续矩阵的平台基线」，不能把 CPU 与 GPU 数值视为可互换**；
+1% 级差异不能归因为单一因素（浮点路径、cuDNN 算法、库版本均可能参与）。
+
+## 15. E11 官方全规模复现（2026-11-13，commit `22f7ab7da`）
+
+| 项目 | 值 |
+| --- | --- |
+| 脚本 | `run_gpu_matrix.py e11 --seeds 0,1,2`（先 `--datasets california,churn,house` 验收，再补齐其余） |
+| 配置 | 官方 `exp/{mlp,tabm}/<dataset>/0-evaluation/0.toml`，保留 `amp=true` 与完整结构（TabM k=32、`share=false`） |
+| 矩阵 | 9 数据集 × 2 方法 × 3 种子 = **54 run**，全部 `ok` |
+| 耗时 | 合计 40,730 s（11.3 h），平均 754 s，最长 14,999 s（covtype2 TabM） |
+| 显存 | 峰值 7868 MiB（约 96%）；covtype2 之后基本贴近 8 GB 上限，未发生 OOM |
+| 台账 | `results/gpu/e11/{runs,summary}.csv`、`results/gpu/e11_runner.log` |
+
+| 数据集 | 方法 | 官方值 | GPU 三种子均值（sd） | 相对官方 |
+| --- | --- | --- | --- | --- |
+| adult | MLP | 0.855353 | 0.854329 (0.0011) | 0.12% |
+| adult | TabM | 0.857503 | 0.856786 (0.0005) | 0.08% |
+| black-friday | MLP | −0.695186 | −0.695254 (0.0004) | 0.01% |
+| black-friday | TabM | −0.686259 | −0.686634 (0.0005) | 0.05% |
+| california | MLP | −0.492681 | −0.494717 (0.0051) | 0.41% |
+| california | TabM | −0.441786 | −0.442241 (0.0008) | 0.10% |
+| churn | MLP | 0.854000 | 0.856833 (0.0025) | 0.33% |
+| churn | TabM | 0.858500 | 0.859667 (0.0003) | 0.14% |
+| covtype2 | MLP | 0.964063 | 0.961214 (0.0020) | 0.30% |
+| covtype2 | TabM | 0.974218 | 0.973965 (0.0001) | 0.03% |
+| diamond | MLP | −0.137776 | −0.140527 (0.0014) | 2.00% |
+| diamond | TabM | −0.129329 | −0.131169 (0.0012) | 1.42% |
+| higgs-small | MLP | 0.719837 | 0.720704 (0.0017) | 0.12% |
+| higgs-small | TabM | 0.741458 | 0.740524 (0.0013) | 0.13% |
+| house | MLP | −31187.35 | −31060.81 (447.8) | 0.41% |
+| house | TabM | −29876.04 | −30039.30 (221.8) | 0.55% |
+| otto | MLP | 0.819813 | 0.819462 (0.0015) | 0.04% |
+| otto | TabM | 0.827246 | 0.827354 (0.0019) | 0.01% |
+
+判定：**18 组中 16 组 ≤0.55%**，管线与官方实现的一致性得到支持；diamond 两行为 1.42% 与
+2.00%，但该数据集 RMSE 量级仅 0.13，2.00% 约等于 0.0028，小于该组种子标准差（0.0014）。
+方法排序 **9/9 一致**（MLP 得分 − TabM 得分全部为负）。california MLP 的 3 个 GPU 值与
+E10 的 bf16 组逐值相同，说明同配置同种子在 GPU 上可复现。
+
+`microsoft` 未跑：官方配置 TabM k=32、5×544、batch 1024、约 1.1M 行 × 137 特征；按
+covtype2 吞吐外推单 run 约 12~14 h、6 run 约 3 天，显存几乎必然超过 8 GB。因此 E11 的
+结论范围是 **9/10 个数据集**，该决定已写入差异表与台账，不得省略。
+
+## 16. E12 缩减代价拆解（2026-11-14，commit `22f7ab7da`）
+
+| 项目 | 值 |
+| --- | --- |
+| 脚本 | `run_gpu_matrix.py e12 --seeds 0,1,2` |
+| 矩阵 | california / house × 4 级 × 3 种子 = **24 run**，全部 `ok` |
+| 耗时 | 合计约 30 min |
+| 台账 | `results/gpu/e12/{runs,summary}.csv`、`results/gpu/e12_runner.log` |
+
+四级定义与参数量：
+
+| 级 | 改动 | california 参数量 | house 参数量 |
+| --- | --- | --- | --- |
+| r0 | CPU 冻结配置（k=8、2×256、`share=true`） | 79,944 | 82,056 |
+| r1 | 仅 `k` 8→32 | 117,024 | 119,328 |
+| r2 | 再恢复官方层数与宽度（california 3×400、house 5×784），仍 `share=true` | 438,688 | 2,848,032 |
+| r3 | 官方配置：`share=false` + 官方 lr/dropout/weight_decay | 438,688 | 2,848,032 |
+
+三种子均值与累计改善：
+
+| 数据集 | r0 | r1 | r2 | r3 | r0→r3 |
+| --- | --- | --- | --- | --- | --- |
+| california | −0.471641 (0.0049) | −0.468742 (0.0068) | −0.453582 (0.0046) | −0.442241 (0.0008) | +0.029400（6.2%） |
+| house | −31071.7 (130.5) | −30515.9 (145.2) | −30074.4 (67.6) | −30039.3 (221.8) | +1032.4（3.3%） |
+
+判定：**r3 与 E11 的 `full` 逐值相同（6/6）**，配置恢复链终点与 E11 完全对齐；r0→r3 在
+两个数据集、3 个种子上全部改善；r1→r2 是方向最稳定的一级（6/6，california +0.0152、
+house +441.5）。**两级方向不稳必须如实记录**：california 的 r0→r1 仅 1/3 种子改善且增量
+小于种子标准差；house 的 r2→r3 均值 +35.1 小于两级标准差（67.6 / 221.8），仅 1/3 种子改善。
+每级同时改动 k、层宽、权重共享与优化器，**不能按级做单因素归因**。
+
+## 17. E13 等参数量 MLP 对照（2026-11-14，commit `22f7ab7da`）
+
+| 项目 | 值 |
+| --- | --- |
+| 脚本 | `run_gpu_matrix.py e13 --seeds 0,1,2` |
+| 矩阵 | 3 数据集 × 3 候选宽度 × 3 种子 = **27 run**，全部 `ok` |
+| 冻结记录 | `results/gpu/e13/frozen_selection.csv`（2026-11-14 17:41:15，commit `22f7ab7da`） |
+| 耗时 | 合计约 14 min |
+
+| 数据集 | 候选 → 选定 | 参数比 | 实测参数量 |
+| --- | --- | --- | --- |
+| california | w2 / w2.5 / **w3** | 0.9032 | 396,241 |
+| churn | w0.22 / **w0.26** / w0.3 | 1.0138 | 196,786 |
+| house | w1.5 / **w2** / w2.5 | 1.0213 | 2,908,641 |
+
+判定：9 组实测参数量与冻结阶段的公式预测完全一致，参数比得到实测确认。参数量对齐后
+TabM 仍更好，且 **9/9（3 数据集 × 3 种子）方向一致**：california 差 0.0605、house 861、
+churn 0.0022。改变 MLP 宽度本身不能复制 TabM 的优势（三个数据集的加宽/调窄方向不一致）。
+选定组恰好是三个候选里均值最好的，但这是**事后观察**，冻结依据始终是参数比；
+california 的 0.9032 贴近 0.9 下沿，报告时需注明这是最不理想的一次匹配。
+
+## 18. E14 超参敏感性（2026-11-14，commit `22f7ab7da`）
+
+| 项目 | 值 |
+| --- | --- |
+| 脚本 | `run_gpu_matrix.py e14 --seeds 0,1`（脚本自动只取 seed 0/1） |
+| 网格 | lr ×{0.5, 1, 2} × dropout ×{0.10, 官方值, 0.30}；官方 dropout：california 0.2077、churn 0.0 |
+| 矩阵 | 2 数据集 × 9 格点 × 2 种子 = **36 run**，全部 `ok` |
+| 耗时 | 合计约 40 min |
+| 台账 | `results/gpu/e14/{runs,summary}.csv`、`results/gpu/e14_runner.log` |
+
+判定：官方格点与 E11 逐值一致（4/4），说明叠加网格未改动基线。测试极差
+california 0.005419（约 RMSE 的 1.2%）、churn 0.0035（0.35 个百分点），与种子波动
+（约 0.0033 / 0.0022）同阶。按验证集选点在测试集上的损失为 0.001251 / 0.00175；
+val 与 test 前三名重合 0/3 与 1/3；两种子的格点排序一致率 63.9% / 44.4%。
+因此只能记录「超参能在噪声量级上移动指标、当前预算下无法稳定选出最优格点」，
+不据此替换官方配置，也不外推到其余 7 个数据集。
+
+## 19. 两阶段环境差异与复跑注意事项
+
+| 项目 | CPU 阶段 | GPU 阶段 | 影响 |
+| --- | --- | --- | --- |
+| torch | 2.0.1+cpu | 2.3.1+cu121 | 算子与数值路径不同 |
+| numpy / scipy / pandas | 1.26.3 / 1.11.3 / 2.1.1 | 1.26.4 / 1.15.3 / 2.3.3 | 数据管线与指标库版本差异 |
+| scikit-learn | 1.3.1 | 1.7.2 | 指标实现版本差异 |
+| 数值精度 | FP32（AMP 自动关闭） | FP32 与 bf16 两组 | E10 已量化，最大 2.60% |
+| 配置变体 | `tabm-sharetrainingbatches`（`share=true`） | 官方 `tabm`（`share=false`） | 跨阶段数值不可直接比较 |
+| 显存 | 不适用 | 峰值 7868 MiB（E11） | `microsoft` 被排除 |
+
+复跑注意：
+
+1. 两阶段使用不同 conda 环境，命令前务必确认 `conda activate tabm` / `tabm-gpu`。
+2. E10 的 FP32 组必须 `amp=false`，这是唯一能与 CPU 对齐的设置；不要把 FP32 与 bf16
+   两组混在同一张表里比较。
+3. 断点续跑直接重跑同一命令：脚本按 `report.json` 是否存在跳过，台账只追加不改写。
+4. 显存不足时代码会自动减半 `eval_batch_size` 并写日志；若训练阶段 OOM，先降 `batch_size`
+   再重跑，并必须在报告中记录该改动。
+5. 显存采样间隔为 15 s，峰值可能低于瞬时真实峰值；E11 后半段中位数已达 7688 MiB。
+6. 若解释器启动报 `UnicodeDecodeError: 'gbk'`，检查 `site-packages` 下是否存在含中文路径的
+   `.pth`（例如失效的 editable 安装残留），移除或改写后再运行。
 
