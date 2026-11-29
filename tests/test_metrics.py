@@ -1,9 +1,8 @@
 """Tests for the metric definitions used by every experiment.
 
-`paper/lib/metrics.py` is the single source of truth for RMSE / accuracy /
+`src/lib/metrics.py` is the single source of truth for RMSE / accuracy /
 ROC-AUC in this project, so its behaviour is pinned down here. The module
-lives inside the `paper/` project, whose import machinery requires the
-current working directory to be `paper/`.
+lives inside the `src/` project tree, so the tests temporarily enter it.
 """
 
 import functools
@@ -15,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-PAPER_DIR = Path(__file__).resolve().parents[1] / 'paper'
+SRC_DIR = Path(__file__).resolve().parents[1] / 'src'
 
 
 @contextmanager
@@ -31,8 +30,8 @@ def working_directory(path: Path) -> Iterator[None]:
 
 @functools.cache
 def calculate_metrics():
-    """Import `lib.metrics.calculate_metrics` from the `paper/` project."""
-    with working_directory(PAPER_DIR):
+    """Import `lib.metrics.calculate_metrics` from the `src/` project."""
+    with working_directory(SRC_DIR):
         from lib.metrics import calculate_metrics as function
 
     return function

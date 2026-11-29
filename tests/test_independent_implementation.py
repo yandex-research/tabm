@@ -8,7 +8,7 @@ import pytest
 import torch
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-SCRIPT_PATH = REPO_ROOT / 'paper' / 'scripts' / 'verify_implementation.py'
+SCRIPT_PATH = REPO_ROOT / 'scripts' / 'verify_implementation.py'
 
 
 def load_verification() -> types.ModuleType:

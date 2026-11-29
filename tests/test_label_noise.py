@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-PAPER_DIR = Path(__file__).resolve().parents[1] / 'paper'
+SRC_DIR = Path(__file__).resolve().parents[1] / 'src'
 
 
 @contextmanager
@@ -28,8 +28,8 @@ def working_directory(path: Path) -> Iterator[None]:
 
 
 def apply_train_label_noise():
-    """Import the noise helper from the paper package."""
-    with working_directory(PAPER_DIR):
+    """Import the noise helper from the project source tree."""
+    with working_directory(SRC_DIR):
         from lib.data import apply_train_label_noise as function
 
     return function
