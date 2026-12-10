@@ -754,3 +754,104 @@ for x in sorted(
     print(x)
 """
 ```
+
+# 复现说明（课程作业）
+
+本仓库用于《数据分析与数据挖掘实践》期末复现作业，复现对象为
+*TabM: Advancing Tabular Deep Learning with Parameter-Efficient Ensembling*（ICLR 2025）。
+上游包代码语义未改动，新增内容集中在 `paper/configs/`、`paper/scripts/`、
+`paper/results/`、`tests/` 与 `.github/workflows/ci.yml`。
+
+## 固定版本
+
+| 项 | 值 |
+| --- | --- |
+| 上游基线 commit | `b53fd7cf2`（2025-11-07，复现开始前最后一次上游提交） |
+| 本作业实验 commit | `cba5322ba` … `49f7dd49d`（分支 `experiment/e2-baselines`） |
+| 论文版本 | ICLR 2025 正式版（arXiv v3） |
+
+## 环境
+
+- Windows 11 + conda 环境 `tabm`：Python 3.10.22、torch 2.0.1+cpu、numpy 1.26.3、
+  scikit-learn 1.3.1、pandas 2.1.1。
+- 机器无 CUDA，训练日志中 `AMP enabled: False`；全程 CPU（14 线程）。
+- `matplotlib` 只用于 E6/E9 出图，不是训练依赖。
+- 依赖清单见 `paper/configs/environment.md` 与 `paper/configs/environment.yml`
+  （本机实测环境）；上游的 `paper/environment.yaml` 是 Linux/pixi 版本，本项目未使用。
+
+## 数据
+
+- 使用官方数据包 `data.tar`（HuggingFace 镜像），解压到 `paper/data/<dataset>/`，
+  含 `california`、`adult`、`churn`、`house` 等。
+- SHA256：`D8038250C20A83F241BAB822C32B71C622C032B8C25559E9AB26CAEAFCA5385D`。
+- 沿用官方划分与预处理，未重新划分、未在测试集上调参。`paper/data/` 不入库；
+  `paper/exp/reproduce/` 下每次运行的配置、日志、`report.json`、`summary.json` 与 `DONE`
+  入库，权重、预测数组与 tfevents 由全局 `.gitignore` 规则排除，因此报告里的每个数字都能
+  对应到一个可查的运行目录。
+
+## 复跑命令
+
+```powershell
+cd "F:\study\大三上\数据分析课设\Tabm\paper"
+$env:OMP_NUM_THREADS="14"; $env:MKL_NUM_THREADS="14"
+$py = "D:\Anaconda\envs\tabm\python.exe"
+
+# E2 基线（MLP、MLP†，3 数据集 × 3 种子）
+.\scripts\run_e2_baselines.ps1
+# E3 主方法（TabM、TabM-packed，3 数据集 × 3 种子）
+.\scripts\run_e3_main.ps1
+# E3b 嵌入解混淆（TabM + 分段线性嵌入）
+.\scripts\run_e3b_plr.ps1
+# E4 集成规模（k=1/2/4/8/16/32）
+.\scripts\run_e4_kablation.ps1
+# E5 效率微基准 / E6 误差分析 / E7 独立实现核验 / E9 官方分布定位
+& $py scripts\benchmark_efficiency.py
+& $py scripts\analyze_errors.py; & $py scripts\plot_e6.py
+& $py scripts\verify_implementation.py
+& $py scripts\locate_effect_size.py
+# E1 种子 3-4 主比较 + E8 标签噪声（可中断重跑，已完成的 run 会被跳过）
+& $py scripts\run_extensions.py
+# 五种子主比较表（results/main5）与 E8 表（results/E8）
+& $py scripts\summarize_extensions.py
+```
+
+单次命令模板（以 E3 california seed=0 为例）：
+
+```powershell
+& $py bin\model.py exp\reproduce\E3\tabm\california\0.toml --force
+```
+
+## 结果位置
+
+| 实验 | 汇总 | 图表 |
+| --- | --- | --- |
+| E2 | `paper/results/E2/{runs,summary}.csv` | — |
+| E3 | `paper/results/E3/{runs,summary}.csv` | — |
+| E3b | `paper/results/E3b/{runs,summary}.csv` | — |
+| E4 | `paper/results/E4/{runs,summary}.csv` | — |
+| E5 | `paper/results/E5/benchmark.csv` | — |
+| E6 | `paper/results/E6/*.csv` | `paper/results/E6/figures/*.png` |
+| E7 | `paper/results/E7/verification.csv` | — |
+| E9 | `paper/results/E9/*.csv` | `paper/results/E9/effect_size_distribution.png` |
+| 五种子主比较 | `paper/results/main5/{by_seed,summary,paired}.csv` | — |
+| E8 标签噪声 | `paper/results/E8/{by_seed,summary}.csv` | — |
+
+`paper/results/_tooling_failures.csv` 单独保存 2026-11-12 两次启动器故障产生的记录
+（0 秒退出、无任何产物），不计入任何实验结论；`runs.csv` 只保留真正执行过的 run。
+
+配置、命令、逐实验结论与解读统一写在 `paper/configs/README.md`。
+
+## 主要结论与已知限制
+
+- C1（TabM 优于 MLP）：**支持** —— 3 个数据集、3 个种子全部同向；控制数值嵌入后
+  （E3b）2/3 仍成立，`house` 为失配例外并如实保留。
+- C2（参数高效）：**部分支持** —— 参数量少约 6.8×，但 CPU 上每步比 `tabm-packed` 慢 1.43×，
+  推理慢 1.36×，与「训练更快」的表述不一致。
+- C3（集成规模收益）：**部分支持** —— k=1→8 是主要收益，churn 在 k=4 饱和，k=32 收益
+  0.0024 而耗时 12 小时 39 分。
+- C4（集成优于最好单头）：**支持**。
+- 差异与限制：CPU 预算下主方法缩到 k=8、2×256，基线沿用官方调好的宽度未缩减（对 TabM
+  更严格）；CPU 无 GPU 并行导致 k 增大时墙钟超线性；未做多数据集超参搜索。
+- 分支与协作：`origin` 指向上游 `yandex-research/tabm` 以便逐行对照，个人 fork 为
+  `hsq486/tabm`（remote 名 `mine`）；实验分支与台账修复分支均推送到 fork 并合并
+  （PR #1、#2），`main` 含 25 个本地提交。
