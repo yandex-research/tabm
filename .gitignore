@@ -132,6 +132,9 @@ dmypy.json
 # Pyre type checker
 .pyre/
 
+# Ruff cache
+.ruff_cache/
+
 # pytype static type analyzer
 .pytype/
 
@@ -153,7 +156,8 @@ pyrightconfig.json
 
 # Data, checkpoints, etc.
 cache
-data
+data/*
+!data/README.md
 **/catboost_cached_datasets/**
 *.bin
 *.csv
@@ -174,8 +178,23 @@ events.out.tfevents.*
 !**/exp/**/DONE
 !**/exp/**/report.json
 !**/exp/**/*.toml
-**/exp/debug/*/*.*
-**/exp/debug/*/DONE
+
+# Local reproduction runs.
+#
+# The course requires the numbers in the report to be traceable back to the raw
+# per-run outputs, so the run configs, logs, reports and DONE markers are kept
+# in version control. The parent directory must NOT be excluded as a whole,
+# otherwise git refuses to descend into it and the `!` rules below cannot
+# re-include anything. Checkpoints, predictions and tensorboard events stay
+# ignored through the global patterns above (*.pt, *.npz, events.out.tfevents.*).
+!results/raw/runs/**/*.log
+!results/raw/runs/**/summary.json
+
+# Small, reviewable result ledgers (per-run raw outputs stay ignored)
+!results/raw/**/*.csv
+
+# Data card is the only file kept from the ignored data/ directory
+!data/README.md
 
 # Other
 local/

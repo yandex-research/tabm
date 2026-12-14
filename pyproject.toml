@@ -3,12 +3,23 @@ requires = ["flit_core >=3.11,<4"]
 build-backend = "flit_core.buildapi"
 
 [project]
-authors = [{ name = "Yury Gorishniy" }]
+name = "tabm"
+# 上游包名与本项目 fork 同名，保留 `tabm` 以兼容上游 import。
+description = "课程复现项目：TabM (ICLR 2025) 参数高效集成复现与验证"
+readme = "README.md"
+authors = [
+    { name = "何水晴 (项目组)" },
+    { name = "董欣 (项目组)" },
+]
+maintainers = [
+    { name = "何水晴", email = "202425330107@csu.edu.cn" },
+]
+requires-python = ">=3.10,<3.12"
 classifiers = [
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: Apache Software License",
-    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Topic :: Software Development :: Libraries :: Python Modules",
 ]
@@ -17,7 +28,9 @@ dependencies = [
     "rtdl_num_embeddings>=0.0.12,<0.1",
     "typing_extensions>=4.6.0,<5",
 ]
-dynamic = ["version", "description"]
+# 版本从 `src/tabm.py` 的 `__version__` 动态读取（该文件保持上游字节不变），
+# 避免元数据与模块版本出现两个不一致的数字。
+dynamic = ["version"]
 keywords = [
     "artificial intelligence",
     "deep learning",
@@ -30,8 +43,6 @@ keywords = [
     "tabular data",
 ]
 license = { file = "LICENSE" }
-name = "tabm"
-requires-python = ">=3.9"
 
 [dependency-groups]
 dev = [
@@ -63,12 +74,16 @@ Documentation = "https://github.com/yandex-research/tabm/tree/main/README.md"
 name = "tabm"
 
 [tool.flit.sdist]
-exclude = ["paper"]
+exclude = ["results", "data", "docs"]
 
 [tool.mypy]
 check_untyped_defs = true
 ignore_missing_imports = true
 exclude = ["^local/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
 
 [tool.pyright]
 exclude = [
@@ -84,9 +99,46 @@ venvPath = "."
 
 [tool.ruff]
 line-length = 88
+# Upstream code is kept byte-identical for academic integrity and is
+# excluded from lint scope. Our modifications live inside the same
+# tree (e.g. an optional `label_noise` path in src/bin/model.py);
+# those are linted, while the unmodified upstream modules are skipped.
+extend-exclude = [
+    "data",
+    "docs",
+    "notebooks",
+    "results",
+    "src/lib",
+    "src/tabm.py",
+    # src/bin/{ensemble,evaluate,go,tune}.py are upstream originals,
+    # byte-identical to b53fd7cf2; exclude them so they do not fail
+    # the repo-wide ruff check, but DO lint src/bin/model.py (which
+    # contains our `label_noise` addition).
+    "src/bin/ensemble.py",
+    "src/bin/evaluate.py",
+    "src/bin/go.py",
+    "src/bin/tune.py",
+    # src/tools/prepare_tabred.py is the upstream data helper; keep
+    # byte-identical so lint scope only touches scripts we wrote.
+    "src/tools",
+]
 
 [tool.ruff.lint]
-extend-select = ["ARG", "RUF", "UP", "E501", "E731"]
+# I = isort, B = flake8-bugbear; RUF/UP/ARG/... already covered.
+extend-select = [
+    "ARG",
+    "B",
+    "E501",
+    "E731",
+    "I",
+    "RUF",
+    "UP",
+    "F",
+    "E",
+]
+# Skip the star-import noqa in src/lib/__init__.py — that file is
+# upstream and we must not edit it.
+per-file-ignores = { "src/lib/__init__.py" = ["RUF001"], "src/pyproject.toml" = ["ALL"] }
 
 [tool.ruff.format]
 quote-style = "single"

@@ -12,21 +12,21 @@ clean:
 	rm -rf dist
 
 docs:
-	uv run pdoc -d google --math --no-include-undocumented tabm.py
+	uv run pdoc -d google --math --no-include-undocumented src/tabm.py
 
 doctest:
-	uv run xdoctest tabm.py
-	uv run test_code_blocks.py README.md
+	uv run xdoctest src/tabm.py
+	uv run tests/test_code_blocks.py README.md
 
 lint:
-	uv run typos tabm.py
-	uv run typos example.ipynb
+	uv run typos src/tabm.py
+	uv run typos notebooks/example.ipynb
 	uv run typos README.md
-	uv run ruff check tabm.py
-	uv run ruff format --check tabm.py
+	uv run ruff check src/tabm.py
+	uv run ruff format --check src/tabm.py
 
 # The order is important.
 pre-commit: clean lint doctest typecheck
 
 typecheck:
-	uv run mypy tabm.py
+	uv run mypy src/tabm.py
