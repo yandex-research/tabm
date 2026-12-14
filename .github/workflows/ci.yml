@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main, 'experiment/**']
+  pull_request:
+
+# 只需要读仓库代码，不需要写。限制 GITHUB_TOKEN 权限。
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: pip
+
+      - name: Install CPU-only PyTorch
+        run: pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+      - name: Install project + test deps
+        run: |
+          pip install -e .
+          pip install pytest ruff scikit-learn scipy loguru tomli tomli-w
+
+      - name: Repository-wide lint
+        # `pyproject.toml` 已配置上游目录（src/lib、src/tabm.py、
+        # src/bin/{ensemble,evaluate,go,tune}.py、src/tools）在
+        # extend-exclude 中排除，保持字节不变。本项目写的脚本、
+        # 测试和 src/bin/model.py 都在 lint 范围内。
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Test (pytest)
+        run: pytest -q
+
+      - name: Verify upstream tabm.py unchanged
+        run: |
+          # 学术诚信：src/tabm.py 必须与上游快照字节一致。
+          # 上游仓库中该文件位于根级 `tabm.py`（本项目重排到 src/），故用 blob 哈希比较，
+          # 避免把「路径变化」误判为「内容修改」。
+          git remote add upstream https://github.com/yandex-research/tabm.git 2>/dev/null || true
+          git fetch --depth=1 upstream b53fd7cf2d9be2d66b918ca6cf66e0365e4ce11c
+          upstream_hash=$(git rev-parse b53fd7cf2d9be2d66b918ca6cf66e0365e4ce11c:tabm.py)
+          local_hash=$(git hash-object src/tabm.py)
+          echo "upstream=$upstream_hash"
+          echo "local   =$local_hash"
+          test "$upstream_hash" = "$local_hash"
