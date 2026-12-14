@@ -1,4 +1,4 @@
-"""Tests for the frozen experiment configurations under `paper/configs/`.
+"""Tests for the frozen experiment configurations under `configs/`.
 
 The configs are committed artifacts, so they are validated here as data:
 they must be BOM-free TOML (a UTF-8 BOM made training crash once), and they
@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 import tomli
 
-CONFIGS_DIR = Path(__file__).resolve().parents[1] / 'paper' / 'configs'
+CONFIGS_DIR = Path(__file__).resolve().parents[1] / 'configs'
 CONFIG_PATHS = sorted(CONFIGS_DIR.glob('*.toml'))
 
 ALLOWED_ARCH_TYPES = {'plain', 'tabm', 'tabm-packed', 'tabm-piecewiselinear'}
